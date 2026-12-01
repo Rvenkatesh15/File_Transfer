@@ -15,12 +15,12 @@ export default function DropZone({ onFilesSelected }) {
   };
 
   const handleInputChange = (event) => {
-    const { files } = event.target;
-    if (files && files.length > 0) {
-      onFilesSelected(files);
-    }
-    // Reset input value so re-selecting the same file after removal still triggers onChange.
+    // Snapshot the live FileList into a plain array before clearing input.value.
+    const selected = Array.from(event.target.files || []);
     event.target.value = '';
+    if (selected.length > 0) {
+      onFilesSelected(selected);
+    }
   };
 
   const handleDragEnter = (event) => {
@@ -53,8 +53,8 @@ export default function DropZone({ onFilesSelected }) {
     dragDepthRef.current = 0;
     setIsDragging(false);
 
-    const droppedFiles = event.dataTransfer?.files;
-    if (droppedFiles && droppedFiles.length > 0) {
+    const droppedFiles = Array.from(event.dataTransfer?.files || []);
+    if (droppedFiles.length > 0) {
       onFilesSelected(droppedFiles);
     }
   };

@@ -52,10 +52,13 @@ export default function App() {
   }, [loadCloudFiles]);
 
   const handleFilesSelected = useCallback((incomingFiles) => {
+    const fileArray = Array.from(incomingFiles || []);
+    if (fileArray.length === 0) return;
+
     setUploadNotice(null);
     setSelectedFiles((prevFiles) => {
       const { accepted, rejected, duplicates } = validateAndPartitionFiles(
-        incomingFiles,
+        fileArray,
         prevFiles
       );
 

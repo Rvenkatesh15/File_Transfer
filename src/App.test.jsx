@@ -149,4 +149,31 @@ describe('File Manager App', () => {
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('snapshots live FileList before clearing input value', () => {
+    render(<App />);
+
+    const fileInput = screen.getByLabelText('Select files from device');
+    const liveFileList = [createMockFile('bundle.zip', 3072, 'application/zip')];
+    Object.defineProperty(fileInput, 'files', {
+      configurable: true,
+      get: () => liveFileList,
+    });
+    Object.defineProperty(fileInput, 'value', {
+      configurable: true,
+      get: () => '',
+      set: (nextVal) => {
+        if (nextVal === '') {
+          // Simulate real browser behavior where setting input.value = '' clears the live FileList.
+          liveFileList.length = 0;
+        }
+      },
+    });
+
+    fireEvent.change(fileInput);
+
+    expect(screen.getByText('bundle.zip')).toBeInTheDocument();
+    expect(screen.getByTestId('total-file-count')).toHaveTextContent('1 file');
+    expect(screen.getByTestId('total-file-size')).toHaveTextContent('3 KB');
+  });
 });
