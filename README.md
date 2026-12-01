@@ -41,3 +41,15 @@ A modern, responsive React file-selection and cross-device file transfer applica
    - `VITE_SUPABASE_ANON_KEY`
    - `VITE_SUPABASE_BUCKET` (`transfers`)
 4. Deploy! Files uploaded from one computer will now be available to download from any other computer visiting your Vercel URL.
+
+## Deploying to GitHub Pages (Alternative to Vercel)
+
+If `vercel.app` is blocked on your network (e.g., inside a corporate VDI) while `github.io` is reachable:
+
+1. In your GitHub repository, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**.
+2. Open **Settings → Secrets and variables → Actions → New repository secret** and add:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+   - `VITE_SUPABASE_BUCKET` (set to `transfers`)
+3. Push to `main` (or trigger the **Deploy to GitHub Pages** workflow manually under **Actions**).
+4. Access the app at `https://rvenkatesh15.github.io/File_Transfer/`.
