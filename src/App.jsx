@@ -1,19 +1,58 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import CloudFileList from './components/CloudFileList';
 import DropZone from './components/DropZone';
 import ErrorBanner from './components/ErrorBanner';
 import FileList from './components/FileList';
+import {
+  deleteSharedFile,
+  downloadAllSharedAsZip,
+  downloadSharedFile,
+  listSharedFiles,
+  uploadFilesToCloud,
+} from './services/fileTransferService';
+import { isSupabaseConfigured } from './services/supabaseClient';
 import { validateAndPartitionFiles } from './utils/fileUtils';
 import './App.css';
 
 /**
  * Main File Manager application component.
- * Keeps all selected files strictly in browser memory.
+ * Supports local in-memory file management and optional Supabase cloud transfer
+ * so files (including ZIPs) can be uploaded and downloaded from any computer.
  */
 export default function App() {
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [feedback, setFeedback] = useState(null);
+  const [uploadNotice, setUploadNotice] = useState(null);
+
+  const [cloudFiles, setCloudFiles] = useState([]);
+  const [isLoadingCloud, setIsLoadingCloud] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isBundlingZip, setIsBundlingZip] = useState(false);
+  const [activeDownloadId, setActiveDownloadId] = useState(null);
+  const [activeDeleteId, setActiveDeleteId] = useState(null);
+  const [cloudError, setCloudError] = useState('');
+
+  const loadCloudFiles = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+
+    setIsLoadingCloud(true);
+    setCloudError('');
+    try {
+      const files = await listSharedFiles();
+      setCloudFiles(files);
+    } catch (error) {
+      setCloudError(error.message || 'Unable to load shared cloud files.');
+    } finally {
+      setIsLoadingCloud(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCloudFiles();
+  }, [loadCloudFiles]);
 
   const handleFilesSelected = useCallback((incomingFiles) => {
+    setUploadNotice(null);
     setSelectedFiles((prevFiles) => {
       const { accepted, rejected, duplicates } = validateAndPartitionFiles(
         incomingFiles,
@@ -43,10 +82,87 @@ export default function App() {
   const handleClearAll = useCallback(() => {
     setSelectedFiles([]);
     setFeedback(null);
+    setUploadNotice(null);
   }, []);
 
   const handleDismissFeedback = useCallback(() => {
     setFeedback(null);
+  }, []);
+
+  const handleUploadToCloud = useCallback(async () => {
+    if (selectedFiles.length === 0 || !isSupabaseConfigured) return;
+
+    setIsUploading(true);
+    setCloudError('');
+    setUploadNotice(null);
+
+    try {
+      const { uploaded, failed } = await uploadFilesToCloud(selectedFiles);
+
+      if (uploaded.length > 0) {
+        setCloudFiles((prev) => [...uploaded, ...prev]);
+        const uploadedIds = new Set(
+          selectedFiles
+            .filter((entry) =>
+              uploaded.some((item) => item.file_name === entry.file.name)
+            )
+            .map((entry) => entry.id)
+        );
+        setSelectedFiles((prev) =>
+          prev.filter((entry) => !uploadedIds.has(entry.id))
+        );
+        setUploadNotice(
+          uploaded.length === 1
+            ? `Uploaded "${uploaded[0].file_name}" to cloud storage.`
+            : `Uploaded ${uploaded.length} files to cloud storage.`
+        );
+      }
+
+      if (failed.length > 0) {
+        setFeedback({ rejected: failed, duplicates: [] });
+      }
+    } catch (error) {
+      setCloudError(error.message || 'Failed to upload files to cloud.');
+    } finally {
+      setIsUploading(false);
+    }
+  }, [selectedFiles]);
+
+  const handleDownloadCloudFile = useCallback(async (record) => {
+    setActiveDownloadId(record.id);
+    setCloudError('');
+    try {
+      await downloadSharedFile(record);
+    } catch (error) {
+      setCloudError(error.message || 'Download failed.');
+    } finally {
+      setActiveDownloadId(null);
+    }
+  }, []);
+
+  const handleDownloadAllAsZip = useCallback(async () => {
+    setIsBundlingZip(true);
+    setCloudError('');
+    try {
+      await downloadAllSharedAsZip(cloudFiles);
+    } catch (error) {
+      setCloudError(error.message || 'Failed to bundle ZIP download.');
+    } finally {
+      setIsBundlingZip(false);
+    }
+  }, [cloudFiles]);
+
+  const handleDeleteCloudFile = useCallback(async (record) => {
+    setActiveDeleteId(record.id);
+    setCloudError('');
+    try {
+      await deleteSharedFile(record);
+      setCloudFiles((prev) => prev.filter((item) => item.id !== record.id));
+    } catch (error) {
+      setCloudError(error.message || 'Failed to delete file.');
+    } finally {
+      setActiveDeleteId(null);
+    }
   }, []);
 
   const totalSize = useMemo(
@@ -78,11 +194,42 @@ export default function App() {
 
           <ErrorBanner feedback={feedback} onDismiss={handleDismissFeedback} />
 
+          {uploadNotice && (
+            <div className="notice-success" role="status">
+              <span>{uploadNotice}</span>
+              <button
+                type="button"
+                className="notice-success__dismiss"
+                onClick={() => setUploadNotice(null)}
+                aria-label="Dismiss upload confirmation"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           <FileList
             files={selectedFiles}
             totalSize={totalSize}
             onRemoveFile={handleRemoveFile}
             onClearAll={handleClearAll}
+            onUploadToCloud={handleUploadToCloud}
+            isUploading={isUploading}
+            isCloudEnabled={isSupabaseConfigured}
+          />
+
+          <CloudFileList
+            isCloudEnabled={isSupabaseConfigured}
+            cloudFiles={cloudFiles}
+            isLoading={isLoadingCloud}
+            isBundlingZip={isBundlingZip}
+            activeDownloadId={activeDownloadId}
+            activeDeleteId={activeDeleteId}
+            cloudError={cloudError}
+            onRefresh={loadCloudFiles}
+            onDownloadFile={handleDownloadCloudFile}
+            onDownloadAllAsZip={handleDownloadAllAsZip}
+            onDeleteFile={handleDeleteCloudFile}
           />
         </section>
       </main>

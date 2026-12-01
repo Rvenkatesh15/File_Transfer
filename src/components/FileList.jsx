@@ -3,9 +3,17 @@ import FileTypeIcon from './FileTypeIcon';
 import { formatFileSize } from '../utils/fileUtils';
 
 /**
- * Displays the summary bar, empty state, and selected files list.
+ * Displays the summary bar, empty state, and locally selected files ready for upload.
  */
-export default function FileList({ files, totalSize, onRemoveFile, onClearAll }) {
+export default function FileList({
+  files,
+  totalSize,
+  onRemoveFile,
+  onClearAll,
+  onUploadToCloud,
+  isUploading = false,
+  isCloudEnabled = false,
+}) {
   if (files.length === 0) {
     return (
       <section className="empty-state" aria-label="No files selected">
@@ -42,13 +50,27 @@ export default function FileList({ files, totalSize, onRemoveFile, onClearAll })
           </span>
         </div>
 
-        <button
-          type="button"
-          className="btn btn--ghost-danger"
-          onClick={onClearAll}
-        >
-          Clear All
-        </button>
+        <div className="summary-bar__actions">
+          <button
+            type="button"
+            className="btn btn--ghost-danger"
+            onClick={onClearAll}
+            disabled={isUploading}
+          >
+            Clear All
+          </button>
+
+          {isCloudEnabled && (
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              onClick={onUploadToCloud}
+              disabled={isUploading}
+            >
+              {isUploading ? 'Uploading...' : 'Upload to Cloud'}
+            </button>
+          )}
+        </div>
       </div>
 
       <ul className="file-list">
@@ -75,6 +97,7 @@ export default function FileList({ files, totalSize, onRemoveFile, onClearAll })
               type="button"
               className="btn-remove"
               onClick={() => onRemoveFile(id)}
+              disabled={isUploading}
               aria-label={`Remove ${file.name}`}
               title={`Remove ${file.name}`}
             >
