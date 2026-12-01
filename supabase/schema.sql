@@ -34,6 +34,7 @@ create policy "Allow public delete of shared_files"
   using (true);
 
 -- Create the storage bucket for uploaded files
+-- Note: Supabase storage buckets are not automatically created by the CLI, so we need to create it manually here.
 insert into storage.buckets (id, name, public)
 values ('transfers', 'transfers', false)
 on conflict (id) do nothing;
@@ -50,6 +51,7 @@ create policy "Allow public download from transfers bucket"
   for select
   to anon, authenticated
   using (bucket_id = 'transfers');
+  
 
 create policy "Allow public delete from transfers bucket"
   on storage.objects
