@@ -51,6 +51,8 @@ create policy "Allow public download from transfers bucket"
   to anon, authenticated
   using (bucket_id = 'transfers');
 
+  
+
 create policy "Allow public delete from transfers bucket"
   on storage.objects
   for delete
