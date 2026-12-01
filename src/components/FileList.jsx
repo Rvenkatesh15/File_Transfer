@@ -1,0 +1,92 @@
+import React from 'react';
+import FileTypeIcon from './FileTypeIcon';
+import { formatFileSize } from '../utils/fileUtils';
+
+/**
+ * Displays the summary bar, empty state, and selected files list.
+ */
+export default function FileList({ files, totalSize, onRemoveFile, onClearAll }) {
+  if (files.length === 0) {
+    return (
+      <section className="empty-state" aria-label="No files selected">
+        <div className="empty-state__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+            <polyline points="13 2 13 9 20 9" />
+          </svg>
+        </div>
+        <h2 className="empty-state__title">No files selected yet</h2>
+        <p className="empty-state__text">
+          Choose files from your device or drag and drop them above to view and manage them here.
+        </p>
+      </section>
+    );
+  }
+
+  const fileCountLabel = files.length === 1 ? '1 file' : `${files.length} files`;
+
+  return (
+    <section className="file-section" aria-label="Selected files">
+      <div className="summary-bar">
+        <div className="summary-bar__stats">
+          <span className="summary-stat">
+            <span className="summary-stat__label">Selected:</span>{' '}
+            <strong data-testid="total-file-count">{fileCountLabel}</strong>
+          </span>
+          <span className="summary-bar__divider" aria-hidden="true">
+            •
+          </span>
+          <span className="summary-stat">
+            <span className="summary-stat__label">Total size:</span>{' '}
+            <strong data-testid="total-file-size">{formatFileSize(totalSize)}</strong>
+          </span>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn--ghost-danger"
+          onClick={onClearAll}
+        >
+          Clear All
+        </button>
+      </div>
+
+      <ul className="file-list">
+        {files.map(({ id, file, typeInfo }) => (
+          <li key={id} className="file-card">
+            <div className="file-card__main">
+              <FileTypeIcon category={typeInfo.category} label={typeInfo.label} />
+              <div className="file-card__details">
+                <p className="file-card__name" title={file.name}>
+                  {file.name}
+                </p>
+                <div className="file-card__meta">
+                  <span className="file-badge">{typeInfo.label}</span>
+                  <span className="file-card__type-desc">{typeInfo.description}</span>
+                  <span className="file-card__dot" aria-hidden="true">
+                    •
+                  </span>
+                  <span className="file-card__size">{formatFileSize(file.size)}</span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn-remove"
+              onClick={() => onRemoveFile(id)}
+              aria-label={`Remove ${file.name}`}
+              title={`Remove ${file.name}`}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+              <span className="btn-remove__text">Remove</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
