@@ -8,6 +8,18 @@ vi.mock('./services/supabaseClient', () => ({
   supabase: {},
 }));
 
+const mockGetCurrentSession = vi.fn();
+const mockSubscribeToAuthChanges = vi.fn();
+const mockSignInWithCredentials = vi.fn();
+const mockSignOutUser = vi.fn();
+
+vi.mock('./services/authService', () => ({
+  getCurrentSession: (...args) => mockGetCurrentSession(...args),
+  subscribeToAuthChanges: (...args) => mockSubscribeToAuthChanges(...args),
+  signInWithCredentials: (...args) => mockSignInWithCredentials(...args),
+  signOutUser: (...args) => mockSignOutUser(...args),
+}));
+
 const mockListSharedFiles = vi.fn();
 const mockUploadFilesToCloud = vi.fn();
 const mockDownloadSharedFile = vi.fn();
@@ -35,6 +47,10 @@ import App from './App';
 describe('Cloud File Transfer Integration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetCurrentSession.mockResolvedValue({
+      user: { email: 'user@example.com' },
+    });
+    mockSubscribeToAuthChanges.mockReturnValue(() => {});
   });
 
   it('loads cloud files, uploads a ZIP file, and triggers single and bundle downloads', async () => {
@@ -172,5 +188,51 @@ describe('Cloud File Transfer Integration', () => {
     expect(
       await screen.findByText('Code snippet deleted from cloud.')
     ).toBeInTheDocument();
+  });
+
+  it('requires registered user login before accessing files and code, and supports sign out', async () => {
+    mockGetCurrentSession.mockResolvedValueOnce(null);
+    mockSignInWithCredentials.mockRejectedValueOnce(
+      new Error('Invalid login credentials')
+    );
+    mockSignInWithCredentials.mockResolvedValueOnce({
+      user: { email: 'admin@example.com' },
+    });
+    mockListSharedFiles.mockResolvedValueOnce([]);
+    mockGetSharedSnippet.mockResolvedValueOnce(null);
+    mockSignOutUser.mockResolvedValueOnce(undefined);
+
+    render(<App />);
+
+    // Unauthenticated users see login form and cannot access files/code
+    const emailInput = await screen.findByLabelText('Email');
+    const passwordInput = screen.getByLabelText('Password');
+    expect(
+      screen.queryByRole('button', { name: 'Choose Files' })
+    ).not.toBeInTheDocument();
+    expect(mockListSharedFiles).not.toHaveBeenCalled();
+
+    // Failed login displays error
+    fireEvent.change(emailInput, { target: { value: 'wrong@example.com' } });
+    fireEvent.change(passwordInput, { target: { value: 'badpass' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    expect(
+      await screen.findByText('Invalid login credentials')
+    ).toBeInTheDocument();
+
+    // Successful login unlocks File Manager
+    fireEvent.change(emailInput, { target: { value: 'admin@example.com' } });
+    fireEvent.change(passwordInput, { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Choose Files' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('admin@example.com')).toBeInTheDocument();
+
+    // Sign out returns to login form
+    fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
+    expect(await screen.findByLabelText('Email')).toBeInTheDocument();
   });
 });

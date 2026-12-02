@@ -422,6 +422,111 @@
   flex-wrap: wrap;
 }
 
+/* Auth / Login & Account Bar */
+.dashboard-container--auth {
+  max-width: 460px;
+  margin-top: 2rem;
+}
+
+.auth-card {
+  gap: 1.25rem;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.form-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.form-input {
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  color: #0f172a;
+  background-color: #ffffff;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.form-input:disabled {
+  background-color: #f8fafc;
+  color: #94a3b8;
+}
+
+.auth-submit {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.auth-footnote {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #64748b;
+  text-align: center;
+}
+
+.card-header--between {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.card-header__brand {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.account-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.account-email {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #475569;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-loading {
+  margin: 0;
+  text-align: center;
+  font-size: 0.95rem;
+  color: #64748b;
+  padding: 1.5rem 0;
+}
+
 /* Format Pills */
 .format-list {
   display: flex;

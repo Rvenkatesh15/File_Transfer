@@ -4,6 +4,13 @@ import CodeSnippet from './components/CodeSnippet';
 import DropZone from './components/DropZone';
 import ErrorBanner from './components/ErrorBanner';
 import FileList from './components/FileList';
+import LoginForm from './components/LoginForm';
+import {
+  getCurrentSession,
+  signInWithCredentials,
+  signOutUser,
+  subscribeToAuthChanges,
+} from './services/authService';
 import {
   deleteSharedFile,
   deleteSharedSnippet,
@@ -24,6 +31,11 @@ import './App.css';
  * so files (including ZIPs) can be uploaded and downloaded from any computer.
  */
 export default function App() {
+  const [session, setSession] = useState(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(isSupabaseConfigured);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [authError, setAuthError] = useState('');
+
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [feedback, setFeedback] = useState(null);
   const [uploadNotice, setUploadNotice] = useState(null);
@@ -45,8 +57,60 @@ export default function App() {
   const [snippetNotice, setSnippetNotice] = useState('');
   const [snippetUpdatedAt, setSnippetUpdatedAt] = useState('');
 
+  const resetWorkspaceState = useCallback(() => {
+    setSelectedFiles([]);
+    setFeedback(null);
+    setUploadNotice(null);
+    setCloudFiles([]);
+    setCloudError('');
+    setCodeText('');
+    setHasCloudSnippet(false);
+    setSnippetError('');
+    setSnippetNotice('');
+    setSnippetUpdatedAt('');
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setIsCheckingAuth(false);
+      return undefined;
+    }
+
+    let isMounted = true;
+
+    getCurrentSession()
+      .then((activeSession) => {
+        if (isMounted) {
+          setSession(activeSession);
+        }
+      })
+      .catch((error) => {
+        if (isMounted) {
+          setAuthError(error.message || 'Unable to verify authentication.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsCheckingAuth(false);
+        }
+      });
+
+    const unsubscribe = subscribeToAuthChanges((nextSession) => {
+      if (!isMounted) return;
+      setSession(nextSession);
+      if (!nextSession) {
+        resetWorkspaceState();
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [resetWorkspaceState]);
+
   const loadCloudFiles = useCallback(async () => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || !session) return;
 
     setIsLoadingCloud(true);
     setCloudError('');
@@ -58,10 +122,10 @@ export default function App() {
     } finally {
       setIsLoadingCloud(false);
     }
-  }, []);
+  }, [session]);
 
   const loadSharedSnippet = useCallback(async () => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || !session) return;
 
     setIsLoadingSnippet(true);
     setSnippetError('');
@@ -79,12 +143,37 @@ export default function App() {
     } finally {
       setIsLoadingSnippet(false);
     }
-  }, []);
+  }, [session]);
 
   useEffect(() => {
+    if (!isSupabaseConfigured || !session) return;
     loadCloudFiles();
     loadSharedSnippet();
-  }, [loadCloudFiles, loadSharedSnippet]);
+  }, [session, loadCloudFiles, loadSharedSnippet]);
+
+  const handleSignIn = useCallback(async (email, password) => {
+    setIsSigningIn(true);
+    setAuthError('');
+    try {
+      const nextSession = await signInWithCredentials(email, password);
+      setSession(nextSession);
+    } catch (error) {
+      setAuthError(error.message || 'Invalid email or password.');
+    } finally {
+      setIsSigningIn(false);
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    setAuthError('');
+    try {
+      await signOutUser();
+      setSession(null);
+      resetWorkspaceState();
+    } catch (error) {
+      setCloudError(error.message || 'Failed to sign out.');
+    }
+  }, [resetWorkspaceState]);
 
   const handleFilesSelected = useCallback((incomingFiles) => {
     const fileArray = Array.from(incomingFiles || []);
@@ -257,24 +346,65 @@ export default function App() {
     [selectedFiles]
   );
 
+  if (isSupabaseConfigured && isCheckingAuth) {
+    return (
+      <div className="app-shell">
+        <main className="dashboard-container dashboard-container--auth">
+          <section className="upload-card auth-card" aria-label="Loading session">
+            <p className="auth-loading">Checking authentication...</p>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (isSupabaseConfigured && !session) {
+    return (
+      <LoginForm
+        onSignIn={handleSignIn}
+        authError={authError}
+        isSubmitting={isSigningIn}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <main className="dashboard-container">
         <section className="upload-card" aria-labelledby="app-heading">
-          <header className="card-header">
-            <div className="card-header__badge" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-              </svg>
+          <header className="card-header card-header--between">
+            <div className="card-header__brand">
+              <div className="card-header__badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                </svg>
+              </div>
+              <div>
+                <h1 id="app-heading" className="card-header__title">
+                  File Manager
+                </h1>
+                <p className="card-header__subtitle">
+                  Select and manage files from your device.
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 id="app-heading" className="card-header__title">
-                File Manager
-              </h1>
-              <p className="card-header__subtitle">
-                Select and manage files from your device.
-              </p>
-            </div>
+
+            {isSupabaseConfigured && session && (
+              <div className="account-bar">
+                {session.user?.email && (
+                  <span className="account-email" title={session.user.email}>
+                    {session.user.email}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--xs"
+                  onClick={handleSignOut}
+                >
+                  Sign Out
+                </button>
+              </div>
+            )}
           </header>
 
           <DropZone onFilesSelected={handleFilesSelected} />
