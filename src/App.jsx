@@ -6,6 +6,7 @@ import ErrorBanner from './components/ErrorBanner';
 import FileList from './components/FileList';
 import {
   deleteSharedFile,
+  deleteSharedSnippet,
   downloadAllSharedAsZip,
   downloadSharedFile,
   getSharedSnippet,
@@ -36,8 +37,10 @@ export default function App() {
   const [cloudError, setCloudError] = useState('');
 
   const [codeText, setCodeText] = useState('');
+  const [hasCloudSnippet, setHasCloudSnippet] = useState(false);
   const [isLoadingSnippet, setIsLoadingSnippet] = useState(false);
   const [isSavingSnippet, setIsSavingSnippet] = useState(false);
+  const [isDeletingSnippet, setIsDeletingSnippet] = useState(false);
   const [snippetError, setSnippetError] = useState('');
   const [snippetNotice, setSnippetNotice] = useState('');
   const [snippetUpdatedAt, setSnippetUpdatedAt] = useState('');
@@ -67,6 +70,9 @@ export default function App() {
       if (snippet) {
         setCodeText(snippet.content || '');
         setSnippetUpdatedAt(snippet.updated_at || '');
+        setHasCloudSnippet(true);
+      } else {
+        setHasCloudSnippet(false);
       }
     } catch (error) {
       setSnippetError(error.message || 'Unable to load shared code snippet.');
@@ -218,6 +224,7 @@ export default function App() {
     try {
       const saved = await saveSharedSnippet(codeText);
       setSnippetUpdatedAt(saved?.updated_at || new Date().toISOString());
+      setHasCloudSnippet(true);
       setSnippetNotice('Code snippet saved to cloud.');
     } catch (error) {
       setSnippetError(error.message || 'Failed to save code snippet.');
@@ -225,6 +232,25 @@ export default function App() {
       setIsSavingSnippet(false);
     }
   }, [codeText]);
+
+  const handleDeleteSnippet = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+
+    setIsDeletingSnippet(true);
+    setSnippetError('');
+    setSnippetNotice('');
+    try {
+      await deleteSharedSnippet();
+      setCodeText('');
+      setSnippetUpdatedAt('');
+      setHasCloudSnippet(false);
+      setSnippetNotice('Code snippet deleted from cloud.');
+    } catch (error) {
+      setSnippetError(error.message || 'Failed to delete code snippet.');
+    } finally {
+      setIsDeletingSnippet(false);
+    }
+  }, []);
 
   const totalSize = useMemo(
     () => selectedFiles.reduce((sum, entry) => sum + (entry.file.size || 0), 0),
@@ -298,10 +324,13 @@ export default function App() {
             onCodeChange={handleCodeChange}
             onClear={handleClearSnippet}
             onSaveToCloud={handleSaveSnippet}
+            onDeleteFromCloud={handleDeleteSnippet}
             onRefresh={loadSharedSnippet}
             isCloudEnabled={isSupabaseConfigured}
+            hasCloudSnippet={hasCloudSnippet}
             isLoading={isLoadingSnippet}
             isSaving={isSavingSnippet}
+            isDeleting={isDeletingSnippet}
             snippetError={snippetError}
             snippetNotice={snippetNotice}
             lastUpdatedAt={snippetUpdatedAt}

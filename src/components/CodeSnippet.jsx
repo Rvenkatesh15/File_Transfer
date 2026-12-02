@@ -3,17 +3,20 @@ import { countLines, MAX_SNIPPET_LINES } from '../services/fileTransferService';
 
 /**
  * Shared code/text box allowing up to 1,000 lines of code to be pasted on one PC,
- * synced via Supabase, copied on another PC, and cleared with a Clear button.
+ * synced via Supabase, copied on another PC, cleared locally, or deleted from cloud.
  */
 export default function CodeSnippet({
   codeText,
   onCodeChange,
   onClear,
   onSaveToCloud,
+  onDeleteFromCloud,
   onRefresh,
   isCloudEnabled,
+  hasCloudSnippet = false,
   isLoading = false,
   isSaving = false,
+  isDeleting = false,
   snippetError = '',
   snippetNotice = '',
   lastUpdatedAt = '',
@@ -23,6 +26,7 @@ export default function CodeSnippet({
 
   const lineCount = useMemo(() => countLines(codeText), [codeText]);
   const isOverLimit = lineCount > MAX_SNIPPET_LINES;
+  const isBusy = isSaving || isDeleting;
 
   const formattedUpdated = useMemo(() => {
     if (!lastUpdatedAt) return '';
@@ -126,7 +130,7 @@ export default function CodeSnippet({
             type="button"
             className="btn btn--ghost-danger"
             onClick={onClear}
-            disabled={!codeText || isSaving}
+            disabled={!codeText || isBusy}
           >
             Clear
           </button>
@@ -138,7 +142,7 @@ export default function CodeSnippet({
               type="button"
               className="btn btn--secondary btn--sm"
               onClick={onRefresh}
-              disabled={isLoading || isSaving}
+              disabled={isLoading || isBusy}
             >
               {isLoading ? 'Refreshing...' : 'Refresh Code'}
             </button>
@@ -147,9 +151,28 @@ export default function CodeSnippet({
               type="button"
               className="btn btn--primary btn--sm"
               onClick={onSaveToCloud}
-              disabled={isSaving || !codeText || isOverLimit}
+              disabled={isBusy || !codeText || isOverLimit}
             >
               {isSaving ? 'Saving...' : 'Save Code to Cloud'}
+            </button>
+
+            <button
+              type="button"
+              className="btn-remove"
+              onClick={onDeleteFromCloud}
+              disabled={!hasCloudSnippet || isBusy || isLoading}
+              aria-label="Delete code from cloud"
+              title="Delete saved code from Supabase"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6M14 11v6" />
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+              </svg>
+              <span className="btn-remove__text">
+                {isDeleting ? 'Deleting...' : 'Delete'}
+              </span>
             </button>
           </div>
         )}

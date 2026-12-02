@@ -15,6 +15,7 @@ const mockDownloadAllSharedAsZip = vi.fn();
 const mockDeleteSharedFile = vi.fn();
 const mockGetSharedSnippet = vi.fn();
 const mockSaveSharedSnippet = vi.fn();
+const mockDeleteSharedSnippet = vi.fn();
 
 vi.mock('./services/fileTransferService', () => ({
   MAX_SNIPPET_LINES: 1000,
@@ -26,6 +27,7 @@ vi.mock('./services/fileTransferService', () => ({
   deleteSharedFile: (...args) => mockDeleteSharedFile(...args),
   getSharedSnippet: (...args) => mockGetSharedSnippet(...args),
   saveSharedSnippet: (...args) => mockSaveSharedSnippet(...args),
+  deleteSharedSnippet: (...args) => mockDeleteSharedSnippet(...args),
 }));
 
 import App from './App';
@@ -129,6 +131,7 @@ describe('Cloud File Transfer Integration', () => {
       line_count: 1,
       updated_at: '2026-12-02T04:05:00.000Z',
     });
+    mockDeleteSharedSnippet.mockResolvedValueOnce(undefined);
 
     render(<App />);
 
@@ -137,8 +140,10 @@ describe('Cloud File Transfer Integration', () => {
       expect(textarea).toHaveValue('const fromPc1 = true;');
     });
 
+    // Clear clears only the browser text box, not Supabase
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(textarea).toHaveValue('');
+    expect(mockDeleteSharedSnippet).not.toHaveBeenCalled();
 
     fireEvent.change(textarea, {
       target: { value: 'console.log("updated");' },
@@ -154,6 +159,18 @@ describe('Cloud File Transfer Integration', () => {
     });
     expect(
       await screen.findByText('Code snippet saved to cloud.')
+    ).toBeInTheDocument();
+
+    // Delete icon button deletes the saved snippet from Supabase
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete code from cloud' })
+    );
+    await waitFor(() => {
+      expect(mockDeleteSharedSnippet).toHaveBeenCalledTimes(1);
+    });
+    expect(textarea).toHaveValue('');
+    expect(
+      await screen.findByText('Code snippet deleted from cloud.')
     ).toBeInTheDocument();
   });
 });

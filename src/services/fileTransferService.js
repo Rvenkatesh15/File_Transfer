@@ -275,3 +275,19 @@ export async function saveSharedSnippet(content) {
 
   return data;
 }
+
+/**
+ * Deletes the saved shared code snippet from Supabase.
+ */
+export async function deleteSharedSnippet() {
+  assertConfigured();
+
+  const { error } = await supabase
+    .from(SHARED_SNIPPETS_TABLE)
+    .delete()
+    .eq('id', DEFAULT_SNIPPET_ID);
+
+  if (error) {
+    throw new Error(error.message || 'Failed to delete shared code snippet.');
+  }
+}
