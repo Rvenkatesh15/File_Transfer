@@ -389,22 +389,34 @@ export default function App() {
               </div>
             </div>
 
-            {isSupabaseConfigured && session && (
-              <div className="account-bar">
-                {session.user?.email && (
-                  <span className="account-email" title={session.user.email}>
-                    {session.user.email}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--xs"
-                  onClick={handleSignOut}
-                >
-                  Sign Out
-                </button>
-              </div>
-            )}
+            {isSupabaseConfigured && session && (() => {
+              const displaySource =
+                session.user?.user_metadata?.name ||
+                session.user?.user_metadata?.full_name ||
+                session.user?.email ||
+                '';
+              const userInitial = displaySource.trim().charAt(0).toUpperCase();
+
+              return (
+                <div className="account-bar">
+                  {userInitial && (
+                    <span
+                      className="account-avatar"
+                      aria-label="Signed in user initial"
+                    >
+                      {userInitial}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--xs"
+                    onClick={handleSignOut}
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              );
+            })()}
           </header>
 
           <DropZone onFilesSelected={handleFilesSelected} />

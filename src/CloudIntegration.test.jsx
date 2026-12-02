@@ -229,7 +229,10 @@ describe('Cloud File Transfer Integration', () => {
     expect(
       await screen.findByRole('button', { name: 'Choose Files' })
     ).toBeInTheDocument();
-    expect(screen.getByText('admin@example.com')).toBeInTheDocument();
+    expect(screen.getByLabelText('Signed in user initial')).toHaveTextContent(
+      'A'
+    );
+    expect(screen.queryByText('admin@example.com')).not.toBeInTheDocument();
 
     // Sign out returns to login form
     fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
