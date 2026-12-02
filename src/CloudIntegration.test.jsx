@@ -13,13 +13,19 @@ const mockUploadFilesToCloud = vi.fn();
 const mockDownloadSharedFile = vi.fn();
 const mockDownloadAllSharedAsZip = vi.fn();
 const mockDeleteSharedFile = vi.fn();
+const mockGetSharedSnippet = vi.fn();
+const mockSaveSharedSnippet = vi.fn();
 
 vi.mock('./services/fileTransferService', () => ({
+  MAX_SNIPPET_LINES: 1000,
+  countLines: (text) => (text ? text.split(/\r\n|\r|\n/).length : 0),
   listSharedFiles: (...args) => mockListSharedFiles(...args),
   uploadFilesToCloud: (...args) => mockUploadFilesToCloud(...args),
   downloadSharedFile: (...args) => mockDownloadSharedFile(...args),
   downloadAllSharedAsZip: (...args) => mockDownloadAllSharedAsZip(...args),
   deleteSharedFile: (...args) => mockDeleteSharedFile(...args),
+  getSharedSnippet: (...args) => mockGetSharedSnippet(...args),
+  saveSharedSnippet: (...args) => mockSaveSharedSnippet(...args),
 }));
 
 import App from './App';
@@ -51,6 +57,7 @@ describe('Cloud File Transfer Integration', () => {
     };
 
     mockListSharedFiles.mockResolvedValueOnce([existingRecord]);
+    mockGetSharedSnippet.mockResolvedValueOnce(null);
     mockUploadFilesToCloud.mockResolvedValueOnce({
       uploaded: [uploadedRecord],
       failed: [],
@@ -106,5 +113,47 @@ describe('Cloud File Transfer Integration', () => {
       expect(mockDeleteSharedFile).toHaveBeenCalledWith(existingRecord);
     });
     expect(screen.queryByText('backup.zip')).not.toBeInTheDocument();
+  });
+
+  it('loads, saves, and clears shared code snippets via cloud', async () => {
+    mockListSharedFiles.mockResolvedValueOnce([]);
+    mockGetSharedSnippet.mockResolvedValueOnce({
+      id: 'default',
+      content: 'const fromPc1 = true;',
+      line_count: 1,
+      updated_at: '2026-12-02T04:00:00.000Z',
+    });
+    mockSaveSharedSnippet.mockResolvedValueOnce({
+      id: 'default',
+      content: 'console.log("updated");',
+      line_count: 1,
+      updated_at: '2026-12-02T04:05:00.000Z',
+    });
+
+    render(<App />);
+
+    const textarea = await screen.findByLabelText('Code snippet text box');
+    await waitFor(() => {
+      expect(textarea).toHaveValue('const fromPc1 = true;');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(textarea).toHaveValue('');
+
+    fireEvent.change(textarea, {
+      target: { value: 'console.log("updated");' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Save Code to Cloud' })
+    );
+
+    await waitFor(() => {
+      expect(mockSaveSharedSnippet).toHaveBeenCalledWith(
+        'console.log("updated");'
+      );
+    });
+    expect(
+      await screen.findByText('Code snippet saved to cloud.')
+    ).toBeInTheDocument();
   });
 });

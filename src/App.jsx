@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import CloudFileList from './components/CloudFileList';
+import CodeSnippet from './components/CodeSnippet';
 import DropZone from './components/DropZone';
 import ErrorBanner from './components/ErrorBanner';
 import FileList from './components/FileList';
@@ -7,7 +8,9 @@ import {
   deleteSharedFile,
   downloadAllSharedAsZip,
   downloadSharedFile,
+  getSharedSnippet,
   listSharedFiles,
+  saveSharedSnippet,
   uploadFilesToCloud,
 } from './services/fileTransferService';
 import { isSupabaseConfigured } from './services/supabaseClient';
@@ -32,6 +35,13 @@ export default function App() {
   const [activeDeleteId, setActiveDeleteId] = useState(null);
   const [cloudError, setCloudError] = useState('');
 
+  const [codeText, setCodeText] = useState('');
+  const [isLoadingSnippet, setIsLoadingSnippet] = useState(false);
+  const [isSavingSnippet, setIsSavingSnippet] = useState(false);
+  const [snippetError, setSnippetError] = useState('');
+  const [snippetNotice, setSnippetNotice] = useState('');
+  const [snippetUpdatedAt, setSnippetUpdatedAt] = useState('');
+
   const loadCloudFiles = useCallback(async () => {
     if (!isSupabaseConfigured) return;
 
@@ -47,9 +57,28 @@ export default function App() {
     }
   }, []);
 
+  const loadSharedSnippet = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+
+    setIsLoadingSnippet(true);
+    setSnippetError('');
+    try {
+      const snippet = await getSharedSnippet();
+      if (snippet) {
+        setCodeText(snippet.content || '');
+        setSnippetUpdatedAt(snippet.updated_at || '');
+      }
+    } catch (error) {
+      setSnippetError(error.message || 'Unable to load shared code snippet.');
+    } finally {
+      setIsLoadingSnippet(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadCloudFiles();
-  }, [loadCloudFiles]);
+    loadSharedSnippet();
+  }, [loadCloudFiles, loadSharedSnippet]);
 
   const handleFilesSelected = useCallback((incomingFiles) => {
     const fileArray = Array.from(incomingFiles || []);
@@ -168,6 +197,35 @@ export default function App() {
     }
   }, []);
 
+  const handleCodeChange = useCallback((nextValue) => {
+    setCodeText(nextValue);
+    setSnippetError('');
+    setSnippetNotice('');
+  }, []);
+
+  const handleClearSnippet = useCallback(() => {
+    setCodeText('');
+    setSnippetError('');
+    setSnippetNotice('');
+  }, []);
+
+  const handleSaveSnippet = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+
+    setIsSavingSnippet(true);
+    setSnippetError('');
+    setSnippetNotice('');
+    try {
+      const saved = await saveSharedSnippet(codeText);
+      setSnippetUpdatedAt(saved?.updated_at || new Date().toISOString());
+      setSnippetNotice('Code snippet saved to cloud.');
+    } catch (error) {
+      setSnippetError(error.message || 'Failed to save code snippet.');
+    } finally {
+      setIsSavingSnippet(false);
+    }
+  }, [codeText]);
+
   const totalSize = useMemo(
     () => selectedFiles.reduce((sum, entry) => sum + (entry.file.size || 0), 0),
     [selectedFiles]
@@ -233,6 +291,20 @@ export default function App() {
             onDownloadFile={handleDownloadCloudFile}
             onDownloadAllAsZip={handleDownloadAllAsZip}
             onDeleteFile={handleDeleteCloudFile}
+          />
+
+          <CodeSnippet
+            codeText={codeText}
+            onCodeChange={handleCodeChange}
+            onClear={handleClearSnippet}
+            onSaveToCloud={handleSaveSnippet}
+            onRefresh={loadSharedSnippet}
+            isCloudEnabled={isSupabaseConfigured}
+            isLoading={isLoadingSnippet}
+            isSaving={isSavingSnippet}
+            snippetError={snippetError}
+            snippetNotice={snippetNotice}
+            lastUpdatedAt={snippetUpdatedAt}
           />
         </section>
       </main>

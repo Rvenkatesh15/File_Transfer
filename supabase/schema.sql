@@ -58,3 +58,42 @@ create policy "Allow public delete from transfers bucket"
   for delete
   to anon, authenticated
   using (bucket_id = 'transfers');
+
+-- Shared code snippet table (stores up to 1,000 lines of code across devices)
+create table if not exists public.shared_snippets (
+  id text primary key,
+  content text not null default '',
+  line_count integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.shared_snippets enable row level security;
+
+drop policy if exists "Allow public read of shared_snippets" on public.shared_snippets;
+create policy "Allow public read of shared_snippets"
+  on public.shared_snippets
+  for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Allow public insert of shared_snippets" on public.shared_snippets;
+create policy "Allow public insert of shared_snippets"
+  on public.shared_snippets
+  for insert
+  to anon, authenticated
+  with check (true);
+
+drop policy if exists "Allow public update of shared_snippets" on public.shared_snippets;
+create policy "Allow public update of shared_snippets"
+  on public.shared_snippets
+  for update
+  to anon, authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "Allow public delete of shared_snippets" on public.shared_snippets;
+create policy "Allow public delete of shared_snippets"
+  on public.shared_snippets
+  for delete
+  to anon, authenticated
+  using (true);

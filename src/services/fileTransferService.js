@@ -6,6 +6,21 @@ import {
 } from './supabaseClient';
 
 const SHARED_FILES_TABLE = 'shared_files';
+const SHARED_SNIPPETS_TABLE = 'shared_snippets';
+const DEFAULT_SNIPPET_ID = 'default';
+
+export const MAX_SNIPPET_LINES = 1000;
+
+/**
+ * Counts the number of lines in a code/text string.
+ * Returns 0 for an empty string.
+ * @param {string} text
+ * @returns {number}
+ */
+export function countLines(text) {
+  if (!text) return 0;
+  return text.split(/\r\n|\r|\n/).length;
+}
 
 function sanitizeFileName(name) {
   return name.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -205,4 +220,58 @@ export async function deleteSharedFile(record) {
   if (dbError) {
     throw new Error(dbError.message || 'Failed to delete file record.');
   }
+}
+
+/**
+ * Fetches the latest shared code snippet from Supabase.
+ */
+export async function getSharedSnippet() {
+  assertConfigured();
+
+  const { data, error } = await supabase
+    .from(SHARED_SNIPPETS_TABLE)
+    .select('*')
+    .eq('id', DEFAULT_SNIPPET_ID)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to load shared code snippet.');
+  }
+
+  return data || null;
+}
+
+/**
+ * Saves up to 1,000 lines of code to Supabase for cross-PC copying.
+ * @param {string} content
+ */
+export async function saveSharedSnippet(content) {
+  assertConfigured();
+
+  const lineCount = countLines(content);
+  if (lineCount > MAX_SNIPPET_LINES) {
+    throw new Error(
+      `Code snippet exceeds the ${MAX_SNIPPET_LINES.toLocaleString()}-line limit (${lineCount.toLocaleString()} lines).`
+    );
+  }
+
+  const { data, error } = await supabase
+    .from(SHARED_SNIPPETS_TABLE)
+    .upsert(
+      {
+        id: DEFAULT_SNIPPET_ID,
+        content,
+        line_count: lineCount,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' }
+    )
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to save shared code snippet.');
+  }
+
+  return data;
 }

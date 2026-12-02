@@ -176,4 +176,50 @@ describe('File Manager App', () => {
     expect(screen.getByTestId('total-file-count')).toHaveTextContent('1 file');
     expect(screen.getByTestId('total-file-size')).toHaveTextContent('3 KB');
   });
+
+  it('allows pasting up to 1,000 lines of code, copying, validating limit, and clearing', async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    render(<App />);
+
+    const textarea = screen.getByLabelText('Code snippet text box');
+    const thousandLines = Array.from(
+      { length: 1000 },
+      (_, idx) => `const line${idx + 1} = ${idx + 1};`
+    ).join('\n');
+
+    fireEvent.change(textarea, { target: { value: thousandLines } });
+    expect(screen.getByTestId('snippet-line-count')).toHaveTextContent(
+      '1,000 / 1,000 lines'
+    );
+    expect(
+      screen.queryByText(/exceeds the 1,000-line limit/i)
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy Code' }));
+    expect(writeTextMock).toHaveBeenCalledWith(thousandLines);
+    expect(await screen.findByText('Copied!')).toBeInTheDocument();
+
+    // Exceeding 1,000 lines shows validation error
+    fireEvent.change(textarea, {
+      target: { value: `${thousandLines}\nconst extraLine = 1001;` },
+    });
+    expect(screen.getByTestId('snippet-line-count')).toHaveTextContent(
+      '1,001 / 1,000 lines'
+    );
+    expect(
+      screen.getByText(/Code exceeds the 1,000-line limit/i)
+    ).toBeInTheDocument();
+
+    // Clear button removes all content from the text box
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(textarea).toHaveValue('');
+    expect(screen.getByTestId('snippet-line-count')).toHaveTextContent(
+      '0 / 1,000 lines'
+    );
+  });
 });
