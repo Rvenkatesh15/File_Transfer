@@ -1,13 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import CloudFileList from './components/CloudFileList';
+import CodeSnippet from './components/CodeSnippet';
 import DropZone from './components/DropZone';
 import ErrorBanner from './components/ErrorBanner';
 import FileList from './components/FileList';
+import LoginForm from './components/LoginForm';
+import {
+  getCurrentSession,
+  signInWithCredentials,
+  signOutUser,
+  subscribeToAuthChanges,
+} from './services/authService';
 import {
   deleteSharedFile,
+  deleteSharedSnippet,
   downloadAllSharedAsZip,
   downloadSharedFile,
+  getSharedSnippet,
   listSharedFiles,
+  saveSharedSnippet,
   uploadFilesToCloud,
 } from './services/fileTransferService';
 import { isSupabaseConfigured } from './services/supabaseClient';
@@ -20,6 +31,11 @@ import './App.css';
  * so files (including ZIPs) can be uploaded and downloaded from any computer.
  */
 export default function App() {
+  const [session, setSession] = useState(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(isSupabaseConfigured);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [authError, setAuthError] = useState('');
+
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [feedback, setFeedback] = useState(null);
   const [uploadNotice, setUploadNotice] = useState(null);
@@ -32,8 +48,69 @@ export default function App() {
   const [activeDeleteId, setActiveDeleteId] = useState(null);
   const [cloudError, setCloudError] = useState('');
 
+  const [codeText, setCodeText] = useState('');
+  const [hasCloudSnippet, setHasCloudSnippet] = useState(false);
+  const [isLoadingSnippet, setIsLoadingSnippet] = useState(false);
+  const [isSavingSnippet, setIsSavingSnippet] = useState(false);
+  const [isDeletingSnippet, setIsDeletingSnippet] = useState(false);
+  const [snippetError, setSnippetError] = useState('');
+  const [snippetNotice, setSnippetNotice] = useState('');
+  const [snippetUpdatedAt, setSnippetUpdatedAt] = useState('');
+
+  const resetWorkspaceState = useCallback(() => {
+    setSelectedFiles([]);
+    setFeedback(null);
+    setUploadNotice(null);
+    setCloudFiles([]);
+    setCloudError('');
+    setCodeText('');
+    setHasCloudSnippet(false);
+    setSnippetError('');
+    setSnippetNotice('');
+    setSnippetUpdatedAt('');
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setIsCheckingAuth(false);
+      return undefined;
+    }
+
+    let isMounted = true;
+
+    getCurrentSession()
+      .then((activeSession) => {
+        if (isMounted) {
+          setSession(activeSession);
+        }
+      })
+      .catch((error) => {
+        if (isMounted) {
+          setAuthError(error.message || 'Unable to verify authentication.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsCheckingAuth(false);
+        }
+      });
+
+    const unsubscribe = subscribeToAuthChanges((nextSession) => {
+      if (!isMounted) return;
+      setSession(nextSession);
+      if (!nextSession) {
+        resetWorkspaceState();
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [resetWorkspaceState]);
+
   const loadCloudFiles = useCallback(async () => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || !session) return;
 
     setIsLoadingCloud(true);
     setCloudError('');
@@ -45,17 +122,67 @@ export default function App() {
     } finally {
       setIsLoadingCloud(false);
     }
-  }, []);
+  }, [session]);
+
+  const loadSharedSnippet = useCallback(async () => {
+    if (!isSupabaseConfigured || !session) return;
+
+    setIsLoadingSnippet(true);
+    setSnippetError('');
+    try {
+      const snippet = await getSharedSnippet();
+      if (snippet) {
+        setCodeText(snippet.content || '');
+        setSnippetUpdatedAt(snippet.updated_at || '');
+        setHasCloudSnippet(true);
+      } else {
+        setHasCloudSnippet(false);
+      }
+    } catch (error) {
+      setSnippetError(error.message || 'Unable to load shared code snippet.');
+    } finally {
+      setIsLoadingSnippet(false);
+    }
+  }, [session]);
 
   useEffect(() => {
+    if (!isSupabaseConfigured || !session) return;
     loadCloudFiles();
-  }, [loadCloudFiles]);
+    loadSharedSnippet();
+  }, [session, loadCloudFiles, loadSharedSnippet]);
+
+  const handleSignIn = useCallback(async (email, password) => {
+    setIsSigningIn(true);
+    setAuthError('');
+    try {
+      const nextSession = await signInWithCredentials(email, password);
+      setSession(nextSession);
+    } catch (error) {
+      setAuthError(error.message || 'Invalid email or password.');
+    } finally {
+      setIsSigningIn(false);
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    setAuthError('');
+    try {
+      await signOutUser();
+      setSession(null);
+      resetWorkspaceState();
+    } catch (error) {
+      setCloudError(error.message || 'Failed to sign out.');
+    }
+  }, [resetWorkspaceState]);
 
   const handleFilesSelected = useCallback((incomingFiles) => {
+    const fileArray = Array.from(incomingFiles || []);
+    if (fileArray.length === 0) return;
+
     setUploadNotice(null);
     setSelectedFiles((prevFiles) => {
       const { accepted, rejected, duplicates } = validateAndPartitionFiles(
-        incomingFiles,
+        fileArray,
         prevFiles
       );
 
@@ -165,29 +292,131 @@ export default function App() {
     }
   }, []);
 
+  const handleCodeChange = useCallback((nextValue) => {
+    setCodeText(nextValue);
+    setSnippetError('');
+    setSnippetNotice('');
+  }, []);
+
+  const handleClearSnippet = useCallback(() => {
+    setCodeText('');
+    setSnippetError('');
+    setSnippetNotice('');
+  }, []);
+
+  const handleSaveSnippet = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+
+    setIsSavingSnippet(true);
+    setSnippetError('');
+    setSnippetNotice('');
+    try {
+      const saved = await saveSharedSnippet(codeText);
+      setSnippetUpdatedAt(saved?.updated_at || new Date().toISOString());
+      setHasCloudSnippet(true);
+      setSnippetNotice('Code snippet saved to cloud.');
+    } catch (error) {
+      setSnippetError(error.message || 'Failed to save code snippet.');
+    } finally {
+      setIsSavingSnippet(false);
+    }
+  }, [codeText]);
+
+  const handleDeleteSnippet = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+
+    setIsDeletingSnippet(true);
+    setSnippetError('');
+    setSnippetNotice('');
+    try {
+      await deleteSharedSnippet();
+      setCodeText('');
+      setSnippetUpdatedAt('');
+      setHasCloudSnippet(false);
+      setSnippetNotice('Code snippet deleted from cloud.');
+    } catch (error) {
+      setSnippetError(error.message || 'Failed to delete code snippet.');
+    } finally {
+      setIsDeletingSnippet(false);
+    }
+  }, []);
+
   const totalSize = useMemo(
     () => selectedFiles.reduce((sum, entry) => sum + (entry.file.size || 0), 0),
     [selectedFiles]
   );
 
+  if (isSupabaseConfigured && isCheckingAuth) {
+    return (
+      <div className="app-shell">
+        <main className="dashboard-container dashboard-container--auth">
+          <section className="upload-card auth-card" aria-label="Loading session">
+            <p className="auth-loading">Checking authentication...</p>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (isSupabaseConfigured && !session) {
+    return (
+      <LoginForm
+        onSignIn={handleSignIn}
+        authError={authError}
+        isSubmitting={isSigningIn}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <main className="dashboard-container">
         <section className="upload-card" aria-labelledby="app-heading">
-          <header className="card-header">
-            <div className="card-header__badge" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-              </svg>
+          <header className="card-header card-header--between">
+            <div className="card-header__brand">
+              <div className="card-header__badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                </svg>
+              </div>
+              <div>
+                <h1 id="app-heading" className="card-header__title">
+                  File Manager
+                </h1>
+                <p className="card-header__subtitle">
+                  Select and manage files from your device.
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 id="app-heading" className="card-header__title">
-                File Manager
-              </h1>
-              <p className="card-header__subtitle">
-                Select and manage files from your device.
-              </p>
-            </div>
+
+            {isSupabaseConfigured && session && (() => {
+              const displaySource =
+                session.user?.user_metadata?.name ||
+                session.user?.user_metadata?.full_name ||
+                session.user?.email ||
+                '';
+              const userInitial = displaySource.trim().charAt(0).toUpperCase();
+
+              return (
+                <div className="account-bar">
+                  {userInitial && (
+                    <span
+                      className="account-avatar"
+                      aria-label="Signed in user initial"
+                    >
+                      {userInitial}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--xs"
+                    onClick={handleSignOut}
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              );
+            })()}
           </header>
 
           <DropZone onFilesSelected={handleFilesSelected} />
@@ -230,6 +459,23 @@ export default function App() {
             onDownloadFile={handleDownloadCloudFile}
             onDownloadAllAsZip={handleDownloadAllAsZip}
             onDeleteFile={handleDeleteCloudFile}
+          />
+
+          <CodeSnippet
+            codeText={codeText}
+            onCodeChange={handleCodeChange}
+            onClear={handleClearSnippet}
+            onSaveToCloud={handleSaveSnippet}
+            onDeleteFromCloud={handleDeleteSnippet}
+            onRefresh={loadSharedSnippet}
+            isCloudEnabled={isSupabaseConfigured}
+            hasCloudSnippet={hasCloudSnippet}
+            isLoading={isLoadingSnippet}
+            isSaving={isSavingSnippet}
+            isDeleting={isDeletingSnippet}
+            snippetError={snippetError}
+            snippetNotice={snippetNotice}
+            lastUpdatedAt={snippetUpdatedAt}
           />
         </section>
       </main>
