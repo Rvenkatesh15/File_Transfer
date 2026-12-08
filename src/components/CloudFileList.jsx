@@ -1,5 +1,6 @@
 import React from 'react';
 import FileTypeIcon from './FileTypeIcon';
+import { isChunkedStoragePath } from '../services/fileTransferService';
 import { formatFileSize } from '../utils/fileUtils';
 
 function formatTimestamp(isoString) {
@@ -24,6 +25,7 @@ export default function CloudFileList({
   isLoading,
   isBundlingZip,
   activeDownloadId,
+  downloadProgress,
   activeDeleteId,
   cloudError,
   onRefresh,
@@ -100,6 +102,7 @@ export default function CloudFileList({
           {cloudFiles.map((record) => {
             const isDownloading = activeDownloadId === record.id;
             const isDeleting = activeDeleteId === record.id;
+            const isSplit = isChunkedStoragePath(record.storage_path);
             const uploadedAt = formatTimestamp(record.created_at);
 
             return (
@@ -115,6 +118,11 @@ export default function CloudFileList({
                     </p>
                     <div className="file-card__meta">
                       <span className="file-badge">{record.file_type}</span>
+                      {isSplit && (
+                        <span className="file-badge file-badge--split">
+                          Multi-part
+                        </span>
+                      )}
                       <span className="file-card__size">
                         {formatFileSize(Number(record.file_size || 0))}
                       </span>
@@ -138,7 +146,11 @@ export default function CloudFileList({
                     disabled={isDownloading || isDeleting}
                     aria-label={`Download ${record.file_name}`}
                   >
-                    {isDownloading ? 'Downloading...' : 'Download'}
+                    {isDownloading
+                      ? downloadProgress?.totalChunks > 1
+                        ? `Downloading (${downloadProgress.progress}%)...`
+                        : 'Downloading...'
+                      : 'Download'}
                   </button>
 
                   <button

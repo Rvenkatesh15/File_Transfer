@@ -31,6 +31,9 @@ const mockDeleteSharedSnippet = vi.fn();
 
 vi.mock('./services/fileTransferService', () => ({
   MAX_SNIPPET_LINES: 1000,
+  SUPABASE_CHUNK_SIZE_BYTES: 45 * 1024 * 1024,
+  isChunkedStoragePath: (path) =>
+    typeof path === 'string' && path.startsWith('chunked::'),
   countLines: (text) => (text ? text.split(/\r\n|\r|\n/).length : 0),
   listSharedFiles: (...args) => mockListSharedFiles(...args),
   uploadFilesToCloud: (...args) => mockUploadFilesToCloud(...args),
@@ -112,7 +115,10 @@ describe('Cloud File Transfer Integration', () => {
       screen.getByRole('button', { name: 'Download backup.zip' })
     );
     await waitFor(() => {
-      expect(mockDownloadSharedFile).toHaveBeenCalledWith(existingRecord);
+      expect(mockDownloadSharedFile).toHaveBeenCalledWith(
+        existingRecord,
+        expect.any(Function)
+      );
     });
 
     // Download all cloud files bundled as ZIP
@@ -237,5 +243,38 @@ describe('Cloud File Transfer Integration', () => {
     // Sign out returns to login form
     fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
     expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+  });
+
+  it('displays auto-split indicator for files over 45 MB and multi-part badge for chunked cloud files', async () => {
+    const chunkedRecord = {
+      id: 'cloud-chunk-1',
+      file_name: 'huge-backup.zip',
+      file_type: 'ZIP',
+      file_category: 'archive',
+      file_size: 120 * 1024 * 1024,
+      storage_path: 'chunked::batch-1/manifest.json',
+      created_at: '2026-12-08T07:00:00.000Z',
+    };
+
+    mockListSharedFiles.mockResolvedValueOnce([chunkedRecord]);
+    mockGetSharedSnippet.mockResolvedValueOnce(null);
+
+    render(<App />);
+
+    expect(await screen.findByText('huge-backup.zip')).toBeInTheDocument();
+    expect(screen.getByText('Multi-part')).toBeInTheDocument();
+
+    const fileInput = screen.getByLabelText('Select files from device');
+    const largeZip = new File(['zip'], 'upload-big.zip', {
+      type: 'application/zip',
+    });
+    Object.defineProperty(largeZip, 'size', { value: 60 * 1024 * 1024 });
+
+    fireEvent.change(fileInput, { target: { files: [largeZip] } });
+
+    expect(screen.getByText('Auto-split')).toBeInTheDocument();
+    expect(
+      screen.getByText(/automatically split into 45 MB parts/i)
+    ).toBeInTheDocument();
   });
 });

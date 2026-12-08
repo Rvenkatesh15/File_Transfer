@@ -43,8 +43,10 @@ export default function App() {
   const [cloudFiles, setCloudFiles] = useState([]);
   const [isLoadingCloud, setIsLoadingCloud] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [isBundlingZip, setIsBundlingZip] = useState(false);
   const [activeDownloadId, setActiveDownloadId] = useState(null);
+  const [downloadProgress, setDownloadProgress] = useState(null);
   const [activeDeleteId, setActiveDeleteId] = useState(null);
   const [cloudError, setCloudError] = useState('');
 
@@ -220,11 +222,14 @@ export default function App() {
     if (selectedFiles.length === 0 || !isSupabaseConfigured) return;
 
     setIsUploading(true);
+    setUploadProgress(null);
     setCloudError('');
     setUploadNotice(null);
 
     try {
-      const { uploaded, failed } = await uploadFilesToCloud(selectedFiles);
+      const { uploaded, failed } = await uploadFilesToCloud(selectedFiles, {
+        onProgress: (info) => setUploadProgress(info),
+      });
 
       if (uploaded.length > 0) {
         setCloudFiles((prev) => [...uploaded, ...prev]);
@@ -252,18 +257,21 @@ export default function App() {
       setCloudError(error.message || 'Failed to upload files to cloud.');
     } finally {
       setIsUploading(false);
+      setUploadProgress(null);
     }
   }, [selectedFiles]);
 
   const handleDownloadCloudFile = useCallback(async (record) => {
     setActiveDownloadId(record.id);
+    setDownloadProgress(null);
     setCloudError('');
     try {
-      await downloadSharedFile(record);
+      await downloadSharedFile(record, (info) => setDownloadProgress(info));
     } catch (error) {
       setCloudError(error.message || 'Download failed.');
     } finally {
       setActiveDownloadId(null);
+      setDownloadProgress(null);
     }
   }, []);
 
@@ -444,6 +452,7 @@ export default function App() {
             onClearAll={handleClearAll}
             onUploadToCloud={handleUploadToCloud}
             isUploading={isUploading}
+            uploadProgress={uploadProgress}
             isCloudEnabled={isSupabaseConfigured}
           />
 
@@ -453,6 +462,7 @@ export default function App() {
             isLoading={isLoadingCloud}
             isBundlingZip={isBundlingZip}
             activeDownloadId={activeDownloadId}
+            downloadProgress={downloadProgress}
             activeDeleteId={activeDeleteId}
             cloudError={cloudError}
             onRefresh={loadCloudFiles}
